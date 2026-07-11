@@ -147,6 +147,14 @@
       <span class="count-badge" id="countBadge">0 người</span>
     </div>
     <input type="text" id="memberSearch" placeholder="🔍 Tìm tên hoặc email..." style="width:100%; padding:8px; margin-top:6px; box-sizing:border-box; border:1px solid #ddd; border-radius:4px; font-size:13px;">
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <select id="searchField" style="width:auto; flex:0 0 130px; padding:6px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
+        <option value="all">Tất cả</option>
+        <option value="name">Tên</option>
+        <option value="email">Email</option>
+      </select>
+      <button type="button" class="btn-icon" onclick="applyMemberFilter()" style="flex:1;">🔍 Lọc</button>
+    </div>
     <div id="memberList">Đang tải...</div>
     <div class="checkbox-row">
       <input type="checkbox" id="skipAlreadySent">
@@ -199,7 +207,53 @@
       setTimeout(() => el.remove(), 3800);
     }
 
-    // --- MODAL XÁC NHẬN CỘT EMAIL (điểm 1) ---
+    // --- CẢNH BÁO THIẾU CỘT EMAIL (điểm 1) ---
+    function showEmailColumnMissing(columns) {
+      const box = document.getElementById('memberList');
+      if (box) {
+        box.innerHTML = '<div class="dup-warning">⚠️ <b>Không tìm thấy cột nào chứa "Email"</b> trong sheet. ' +
+          'Hãy đặt tên cột chứa địa chỉ email là "Email" (hoặc chữ gần giống), sau đó bấm Reload.</div>';
+      }
+      const overlay = document.getElementById('modalOverlay');
+      const opts = (columns && columns.length)
+        ? columns.map(c => `<option value="${c.name}">Cột ${c.letter}: ${c.name}</option>`).join('')
+        : '<option value="">(không có cột nào)</option>';
+      document.getElementById('modalTitle').innerText = 'Thiếu cột Email';
+      document.getElementById('modalBody').innerHTML =
+        `<p>⚠️ Tool không tìm thấy cột nào chứa chữ <b>"email"</b> trong dòng tiêu đề của sheet.</p>` +
+        `<p>Hãy sửa tên cột cho đúng, hoặc tự chọn cột chứa email bên dưới rồi bấm "Chọn cột này":</p>` +
+        `<select id="emailColSelect" style="width:100%; padding:8px; margin-top:6px; border:1px solid #ddd; border-radius:4px;">${opts}</select>`;
+
+      const okBtn = document.getElementById('modalOkBtn');
+      const cancelBtn = document.getElementById('modalCancelBtn');
+      okBtn.innerText = 'Chọn cột này';
+      cancelBtn.style.display = 'none';
+      overlay.style.display = 'flex';
+
+      function cleanup() {
+        overlay.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        okBtn.innerText = 'Tiếp tục';
+        cancelBtn.style.display = '';
+        document.getElementById('modalBody').innerHTML = '';
+      }
+      function onOk() {
+        const sel = document.getElementById('emailColSelect');
+        const chosen = sel ? sel.value : '';
+        if (chosen) {
+          google.script.run
+            .withFailureHandler(e => showToast('Lưu cột thất bại: ' + e.message, 'error'))
+            .setEmailColumn(chosen);
+          emailColumn = { name: chosen, letter: '' };
+        }
+        cleanup();
+        // Sau khi chọn, reload lại toàn bộ
+        refreshAll();
+        google.script.run.withSuccessHandler(() => loadDrafts()).triggerOAuth();
+        loadBatches();
+      }
+      okBtn.addEventListener('click', onOk);
+    }
     function confirmEmailColumn(onConfirm) {
       if (!emailColumn || !emailColumn.name) return onConfirm();
 
@@ -282,6 +336,12 @@
 
       renderVariablesHint();
       renderMembers();
+
+      // Điểm 1: nếu không tìm thấy cột email nào -> báo rõ thay vì im lặng
+      if (data.emailColumnMissing && (!emailColumn || !emailColumn.name)) {
+        showEmailColumnMissing(allColumns);
+        return; // không tiếp tục load drafts
+      }
 
       // Điểm 1: xác nhận cột email trước khi tiếp tục
       confirmEmailColumn(() => {
@@ -553,19 +613,27 @@
       document.getElementById('countBadge').textContent = `${count} người`;
     }
 
-    // Điểm 2: lọc danh sách theo tên/email (giữ nguyên tick đã chọn)
+    // Điểm 2/3: lọc danh sách theo tên/email (giữ nguyên tick đã chọn)
     function applyMemberFilter() {
       const q = (document.getElementById('memberSearch').value || '').trim().toLowerCase();
+      const field = (document.getElementById('searchField') || {}).value || 'all';
       document.querySelectorAll('#memberList .member-card').forEach(card => {
         const name = (card.querySelector('.member-name') || {}).textContent || '';
         const email = (card.querySelector('.member-email') || {}).textContent || '';
-        const match = !q || name.toLowerCase().includes(q) || email.toLowerCase().includes(q);
+        let match = !q;
+        if (q) {
+          if (field === 'name') match = name.toLowerCase().includes(q);
+          else if (field === 'email') match = email.toLowerCase().includes(q);
+          else match = name.toLowerCase().includes(q) || email.toLowerCase().includes(q);
+        }
         card.style.display = match ? '' : 'none';
       });
     }
 
     const searchInput = document.getElementById('memberSearch');
     if (searchInput) searchInput.addEventListener('input', applyMemberFilter);
+    const searchField = document.getElementById('searchField');
+    if (searchField) searchField.addEventListener('change', applyMemberFilter);
 
     document.getElementById('selectAll').addEventListener('change', function() {
       document.querySelectorAll('.member-cb').forEach(cb => cb.checked = this.checked);
@@ -663,7 +731,7 @@
       const ok = await runPreflightChecks(payload);
       if (!ok) { lockButtons(false); return; }
 
-      google.script.run.withSuccessHandler(r => onSuccess(r, true)).withFailureHandler(onError).handleSendEmail(payload);
+      google.script.run.withSuccessHandler(r => onSuccess(r, false)).withFailureHandler(onError).handleSendEmail(payload);
     }
 
     async function sendTest() {
@@ -673,7 +741,7 @@
       if (payload.recipients.length === 0) { showToast('Chọn ít nhất 1 người để làm mẫu test', 'error'); return; }
 
       lockButtons(true);
-      google.script.run.withSuccessHandler(r => onSuccess(r, false)).withFailureHandler(onError).sendTestEmail(payload);
+      google.script.run.withSuccessHandler(r => onSuccess(r, true)).withFailureHandler(onError).sendTestEmail(payload);
     }
 
     function onSuccess(result, isTest) {

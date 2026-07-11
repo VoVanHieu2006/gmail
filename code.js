@@ -823,30 +823,46 @@ function getOrCreateQueueSheet() {
 
 function getInitialData() {
   try {
-    const members = getMemberList();
-    const variables = getAvailableVariables();
-
-    // Thông tin cột email để confirm (điểm 1)
     const sheet = getActiveMemberSheet();
     const colMap = buildColumnMap(sheet);
+
+    // Danh sách các cột (để user chọn lại nếu cần) — tính ĐỘC LẬP với cột email
+    const allColumns = Object.keys(colMap).map(name => ({
+      name: name,
+      letter: colLetterFromIndex(colMap[name])
+    }));
+
+    // Thông tin cột email để confirm (điểm 1)
     const emailColIndex = getEmailColumnIndex(sheet, colMap);
     const emailColName = emailColIndex !== null
       ? Object.keys(colMap).find(k => colMap[k] === emailColIndex)
       : null;
     const emailColLetter = emailColIndex !== null ? colLetterFromIndex(emailColIndex) : null;
 
-    // Danh sách các cột (để user chọn lại nếu cần)
-    const allColumns = Object.keys(colMap).map(name => ({
-      name: name,
-      letter: colLetterFromIndex(colMap[name])
-    }));
+    // Lấy members — nếu thiếu cột email thì KHÔNG ném lỗi làm mất allColumns,
+    // mà báo cờ riêng để frontend hiện cảnh báo rõ ràng.
+    let members = [];
+    let duplicates = [];
+    let emailColumnMissing = false;
+    try {
+      members = getMemberList();
+      duplicates = collectDuplicates(members);
+    } catch (mErr) {
+      emailColumnMissing = true;
+      members = [];
+      duplicates = [];
+      Logger.log('Lỗi lấy members: ' + mErr.message);
+    }
+
+    const variables = getAvailableVariables();
 
     return {
       members: members,
       variables: variables,
       emailColumn: { name: emailColName, letter: emailColLetter },
+      emailColumnMissing: emailColumnMissing,
       allColumns: allColumns,
-      duplicates: collectDuplicates(members)
+      duplicates: duplicates
     };
   } catch (e) {
     Logger.log(e);
