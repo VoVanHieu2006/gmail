@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: -apple-system, Arial, sans-serif; font-size: 13px; padding: 14px; color: #333; }
+    .section { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #eee; }
+    label { display: block; margin-top: 10px; font-weight: 600; font-size: 12px; color: #555; text-transform: uppercase; letter-spacing: 0.5px; }
+    select, input[type=datetime-local] {
+      width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box;
+      border: 1px solid #ddd; border-radius: 4px; font-size: 13px; background: #fff;
+    }
+    button {
+      padding: 10px 14px; border: none; border-radius: 4px; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+    }
+    .btn-primary { background: #4285f4; color: #fff; flex: 2; }
+    .btn-primary:hover { background: #3367d6; }
+    .btn-secondary { background: #f8f9fa; color: #333; border: 1px solid #ddd; flex: 1; }
+    .btn-secondary:hover { background: #e9ecef; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+    #memberList { max-height: 260px; overflow-y: auto; border: 1px solid #ddd; padding: 8px; border-radius: 4px; margin-top: 6px; background: #fafafa; }
+    .member-card { padding: 8px 10px; margin-bottom: 6px; border: 1px solid #eee; border-radius: 6px; background: #fff; transition: background 0.15s, border-color 0.15s; }
+    .member-card:hover { background: #f5f8ff; border-color: #c5d4f5; }
+    .member-card.invalid-email { background: #fff3f3; border-color: #ffd6d6; }
+    .member-card.dup-email { border-left: 3px solid #ffb300; }
+    .member-row1 { display: flex; align-items: center; gap: 8px; }
+    .member-row1 input[type=checkbox] { flex-shrink: 0; width: 16px; height: 16px; cursor: pointer; }
+    .member-info { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
+    .member-name { font-weight: 600; font-size: 13px; color: #222; }
+    .member-email { font-size: 11px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .member-row2 { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; padding-left: 24px; }
+    .badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+    .badge-sent { background: #e8f5e9; color: #2e7d32; }
+    .badge-pending { background: #eceff1; color: #607d8b; }
+    .badge-invalid { background: #ffebee; color: #c62828; }
+    .badge-dup { background: #fff3e0; color: #e65100; }
+    .dup-warning { background: #fff3e0; border: 1px solid #ffcc80; color: #e65100; padding: 8px; border-radius: 6px; font-size: 11px; margin-bottom: 8px; line-height: 1.5; }
+    .batch-card { border: 1px solid #eee; border-radius: 6px; margin-bottom: 8px; background: #fff; overflow: hidden; }
+    .batch-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; cursor: pointer; background: #f7f9fc; }
+    .batch-head:hover { background: #eef3fb; }
+    .batch-title { font-weight: 600; font-size: 12px; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+    .batch-meta { font-size: 11px; color: #777; flex-shrink: 0; }
+    .batch-body { display: none; padding: 6px 10px 10px 10px; border-top: 1px solid #f0f0f0; }
+    .batch-body.open { display: block; }
+    .batch-recip { font-size: 11px; padding: 3px 0; border-bottom: 1px solid #f5f5f5; display: flex; justify-content: space-between; gap: 6px; }
+    .batch-recip:last-child { border-bottom: none; }
+    .batch-recip .em { color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .batch-recip .st { flex-shrink: 0; font-size: 10px; padding: 1px 6px; border-radius: 8px; }
+    .st-done { background: #e8f5e9; color: #2e7d32; }
+    .st-pending { background: #eceff1; color: #607d8b; }
+    .batch-empty { font-size: 12px; color: #888; padding: 6px 2px; }
+    .hint { font-size: 11px; color: #666; margin-top: 6px; padding: 8px; background: #fff8e1; border-left: 3px solid #ffb300; border-radius: 3px; line-height: 1.5; }
+    .hint code { background: #fff; padding: 1px 5px; border-radius: 3px; color: #d63384; font-size: 11px; border: 1px solid #eee; white-space: nowrap; }
+    .mode-group { display: flex; gap: 15px; margin-top: 8px; }
+    .mode-group label { font-weight: normal; display: flex; align-items: center; gap: 4px; margin: 0; text-transform: none; letter-spacing: 0; }
+    .checkbox-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: #444; }
+    .status-msg { margin-top: 14px; padding: 10px; border-radius: 4px; white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
+    .status-success { background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
+    .status-error { background: #ffebee; color: #c62828; border: 1px solid #ffcdd2; }
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; border-top-color: transparent; animation: spin 0.8s linear infinite; margin-right: 6px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .select-all-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .count-badge { font-size: 11px; color: #666; background: #eee; padding: 2px 8px; border-radius: 10px; }
+
+    /* --- Header của phần chọn draft: KHÔNG đặt nút bên trong <label> nữa,
+       để tránh browser forward hover/focus của label lên nút đầu tiên bên trong nó. --- */
+    .draft-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .draft-header .draft-title { margin: 0; font-weight: 600; font-size: 12px; color: #555; text-transform: uppercase; letter-spacing: 0.5px; }
+    .draft-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .btn-icon {
+      display: inline-block;
+      background: #f8f9fa;
+      border: 1px solid #ddd;
+      border-radius: 3px;
+      cursor: pointer;
+      color: #555;
+      font-size: 11px;
+      padding: 2px 8px;
+      vertical-align: middle;
+      transition: all 0.2s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn-icon:hover { background: #e9ecef; border-color: #adb5bd; }
+
+    .draft-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+    .draft-row select { flex: 1; }
+    .draft-msg { padding: 8px; border-radius: 4px; font-size: 12px; margin-top: 6px; }
+    .draft-msg.info { background: #e3f2fd; color: #1565c0; }
+    .draft-msg.warn { background: #fff3e0; color: #e65100; }
+    .draft-msg.error { background: #ffebee; color: #c62828; }
+
+    /* --- Toast (thay cho alert()) --- */
+    #toastContainer { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+    .toast { padding: 8px 14px; border-radius: 6px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); max-width: 90vw; animation: fadeIn 0.2s ease-out; }
+    .toast.info { background: #333; color: #fff; }
+    .toast.success { background: #2e7d32; color: #fff; }
+    .toast.error { background: #c62828; color: #fff; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* --- Modal xác nhận (thay cho confirm()) --- */
+    #modalOverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 9998; align-items: center; justify-content: center; }
+    #modalBox { background: #fff; border-radius: 8px; padding: 16px; width: 90%; max-width: 380px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+    #modalBox h3 { margin: 0 0 8px 0; font-size: 14px; }
+    #modalBox p, #modalBox ul { font-size: 12px; color: #444; line-height: 1.5; white-space: pre-wrap; }
+    #modalBox ul { margin: 6px 0; padding-left: 18px; }
+    .modal-btn-row { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+  </style>
+</head>
+<body>
+
+  <div id="toastContainer"></div>
+
+  <div id="modalOverlay">
+    <div id="modalBox">
+      <h3 id="modalTitle">Xác nhận</h3>
+      <div id="modalBody"></div>
+      <div class="modal-btn-row">
+        <button class="btn-secondary" id="modalCancelBtn">Hủy</button>
+        <button class="btn-primary" id="modalOkBtn">Tiếp tục</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="draft-header">
+      <label class="draft-title" style="margin:0;">📧 Chọn thư nháp từ Gmail</label>
+      <div class="draft-actions">
+        <button type="button" class="btn-icon" onclick="refreshAll()" title="Tải lại danh sách">🔄 Reload</button>
+        <a href="https://mail.google.com/mail/#drafts" target="_blank" class="btn-icon" title="Mở Gmail Drafts để soạn">📝 Soạn ở Gmail</a>
+      </div>
+    </div>
+    <div class="draft-row">
+      <select id="draftSelect">
+        <option value="">Đang tải thư nháp...</option>
+      </select>
+    </div>
+    <div class="hint" id="varHint">Đang phân tích tên cột...</div>
+    <div id="draftStatus" style="display:none; margin-top:6px;"></div>
+  </div>
+
+  <div class="section">
+    <div class="select-all-row">
+      <label style="margin: 0;"><input type="checkbox" id="selectAll"> Chọn tất cả</label>
+      <span class="count-badge" id="countBadge">0 người</span>
+    </div>
+    <input type="text" id="memberSearch" placeholder="🔍 Tìm tên hoặc email..." style="width:100%; padding:8px; margin-top:6px; box-sizing:border-box; border:1px solid #ddd; border-radius:4px; font-size:13px;">
+    <div id="memberList">Đang tải...</div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="skipAlreadySent">
+      <label style="margin:0; font-weight: normal; text-transform: none; letter-spacing: 0;" for="skipAlreadySent">Bỏ qua người đã có trạng thái "Đã gửi"</label>
+    </div>
+  </div>
+
+  <div class="section" style="border-bottom: none;">
+    <div class="mode-group">
+      <label><input type="radio" name="mode" value="now" checked onchange="toggleSchedule()"> Gửi ngay</label>
+      <label><input type="radio" name="mode" value="schedule" onchange="toggleSchedule()"> Lên lịch</label>
+    </div>
+    <div id="scheduleBox" style="display:none; margin-top: 8px;">
+      <input type="datetime-local" id="scheduledTime">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-secondary" id="testBtn" onclick="sendTest()">🧪 Gửi test</button>
+      <button class="btn-primary" id="sendBtn" onclick="submitForm()">🚀 Gửi Email</button>
+    </div>
+    <div id="statusMsg" class="status-msg" style="display:none;"></div>
+  </div>
+
+  <div class="section" style="border-bottom: none;">
+    <div class="draft-header">
+      <label class="draft-title" style="margin:0;">📅 Các đợt đã lên lịch</label>
+      <div class="draft-actions">
+        <button type="button" class="btn-icon" onclick="loadBatches()" title="Làm mới">🔄 Refresh</button>
+      </div>
+    </div>
+    <div id="batchList" style="margin-top:8px;">Nhấn Refresh để xem.</div>
+  </div>
+
+  <script>
+    // --- STATE ---
+    let members = [];
+    let availableVars = [];
+    let emailColumn = null;
+    let allColumns = [];
+    let duplicates = [];
+
+    // --- TOAST (thay cho alert()) ---
+    function showToast(message, type) {
+      type = type || 'info';
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.innerText = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    // --- MODAL XÁC NHẬN CỘT EMAIL (điểm 1) ---
+    function confirmEmailColumn(onConfirm) {
+      if (!emailColumn || !emailColumn.name) return onConfirm();
+
+      const overlay = document.getElementById('modalOverlay');
+      const box = document.getElementById('modalBox');
+      document.getElementById('modalTitle').innerText = 'Xác nhận cột Email';
+      const colLabel = `Cột ${emailColumn.letter} = "${emailColumn.name}"`;
+
+      let optionsHtml = allColumns.map(c =>
+        `<option value="${c.name}" ${c.name === emailColumn.name ? 'selected' : ''}>Cột ${c.letter}: ${c.name}</option>`
+      ).join('');
+
+      document.getElementById('modalBody').innerHTML =
+        `<p>Tôi tìm thấy cột chứa email là:</p>` +
+        `<p style="font-size:14px; font-weight:bold; color:#1565c0;">${colLabel}</p>` +
+        `<p>Nếu đúng, hãy bấm <b>"Đúng, tiếp tục"</b>. Nếu sai, hãy chọn cột đúng bên dưới rồi bấm tiếp tục:</p>` +
+        `<select id="emailColSelect" style="width:100%; padding:8px; margin-top:6px; border:1px solid #ddd; border-radius:4px;">${optionsHtml}</select>`;
+
+      const okBtn = document.getElementById('modalOkBtn');
+      const cancelBtn = document.getElementById('modalCancelBtn');
+      okBtn.innerText = 'Đúng, tiếp tục';
+      cancelBtn.style.display = 'none';
+      overlay.style.display = 'flex';
+
+      function cleanup() {
+        overlay.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        okBtn.innerText = 'Tiếp tục';
+        cancelBtn.style.display = '';
+        document.getElementById('modalBody').innerHTML = '';
+      }
+      function onOk() {
+        const sel = document.getElementById('emailColSelect');
+        const chosen = sel ? sel.value : emailColumn.name;
+        if (chosen !== emailColumn.name) {
+          google.script.run
+            .withFailureHandler(e => showToast('Lưu cột thất bại: ' + e.message, 'error'))
+            .setEmailColumn(chosen);
+          emailColumn.name = chosen;
+        }
+        cleanup();
+        onConfirm();
+      }
+      okBtn.addEventListener('click', onOk);
+    }
+    function showConfirmModal(title, bodyHtml, okLabel) {
+      return new Promise(resolve => {
+        const overlay = document.getElementById('modalOverlay');
+        document.getElementById('modalTitle').innerText = title;
+        document.getElementById('modalBody').innerHTML = bodyHtml;
+        document.getElementById('modalOkBtn').innerText = okLabel || 'Tiếp tục';
+        overlay.style.display = 'flex';
+
+        const okBtn = document.getElementById('modalOkBtn');
+        const cancelBtn = document.getElementById('modalCancelBtn');
+
+        function cleanup(result) {
+          overlay.style.display = 'none';
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        }
+        function onOk() { cleanup(true); }
+        function onCancel() { cleanup(false); }
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    // --- INIT ---
+    google.script.run.withSuccessHandler(init).withFailureHandler(e => showToast(e.message || 'Lỗi tải dữ liệu', 'error')).getInitialData();
+
+    function init(data) {
+      members = Array.isArray(data.members) ? data.members : [];
+      availableVars = Array.isArray(data.variables) ? data.variables : [];
+      emailColumn = data.emailColumn || null;
+      allColumns = Array.isArray(data.allColumns) ? data.allColumns : [];
+      duplicates = Array.isArray(data.duplicates) ? data.duplicates : [];
+
+      renderVariablesHint();
+      renderMembers();
+
+      // Điểm 1: xác nhận cột email trước khi tiếp tục
+      confirmEmailColumn(() => {
+        google.script.run
+          .withSuccessHandler(() => loadDrafts())
+          .withFailureHandler(() => {
+            loadDrafts();
+            console.error("OAuth thất bại, vẫn cố gắng tải thư nháp.");
+          })
+          .triggerOAuth();
+        loadBatches(); // Điểm 3: tự động tải đợt lên lịch
+      });
+    }
+
+    function renderVariablesHint() {
+      const hint = document.getElementById('varHint');
+      if (availableVars.length === 0) {
+        hint.innerHTML = '⚠️ Không tìm thấy cột dữ liệu. Hãy đảm bảo dòng 1 của sheet chứa tên cột.';
+        return;
+      }
+      const varsList = availableVars
+        .filter(v => v !== 'Email')
+        .map(v => `<code>{{${v}}}</code>`)
+        .join(' ');
+      hint.innerHTML = `💡 <b>Biến cá nhân hóa:</b> ${varsList || '(không có)'}`;
+    }
+
+    function renderMembers() {
+      const container = document.getElementById('memberList');
+      container.innerHTML = '';
+
+      // Điểm 4: reset ô "chọn tất cả" mỗi lần render
+      const selectAll = document.getElementById('selectAll');
+      if (selectAll) selectAll.checked = false;
+
+      if (members.length === 0) {
+        container.innerText = 'Không có thành viên. Hãy thêm dữ liệu vào sheet.';
+        updateCount();
+        return;
+      }
+
+      // Cảnh báo email trùng (điểm 2)
+      if (duplicates.length > 0) {
+        const warn = document.createElement('div');
+        warn.className = 'dup-warning';
+        const list = duplicates.slice(0, 5).map(d => d.email).join(', ');
+        const more = duplicates.length > 5 ? `… (+${duplicates.length - 5})` : '';
+        warn.innerHTML = `⚠️ <b>${duplicates.length} email bị trùng</b> (vẫn sẽ gửi cả các dòng): ${list}${more}`;
+        container.appendChild(warn);
+      }
+
+      members.forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'member-card' +
+          (m.emailValid === false ? ' invalid-email' : '') +
+          (m.isDuplicateEmail ? ' dup-email' : '');
+
+        // Dòng 1: checkbox + tên + email
+        const row1 = document.createElement('div');
+        row1.className = 'member-row1';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'member-cb';
+        cb.value = m.rowIndex;
+        cb.dataset.email = m.email;
+        cb.dataset.alreadySent = m.alreadySent ? '1' : '0';
+        cb.dataset.emailValid = m.emailValid === false ? '0' : '1';
+        cb.addEventListener('change', updateCount);
+
+        const info = document.createElement('div');
+        info.className = 'member-info';
+        info.innerHTML = `<span class="member-name">${escapeHtml(m.displayName)}</span>` +
+          `<span class="member-email">${escapeHtml(m.email)}</span>`;
+
+        row1.appendChild(cb);
+        row1.appendChild(info);
+
+        // Dòng 2: badge trạng thái + tag
+        const row2 = document.createElement('div');
+        row2.className = 'member-row2';
+
+        const statusBadge = document.createElement('span');
+        if (m.emailValid === false) {
+          statusBadge.className = 'badge badge-invalid';
+          statusBadge.innerText = m.status || 'Email sai định dạng';
+        } else if (m.alreadySent) {
+          statusBadge.className = 'badge badge-sent';
+          statusBadge.innerText = m.status || 'Đã gửi';
+        } else {
+          statusBadge.className = 'badge badge-pending';
+          statusBadge.innerText = m.status || 'Chưa gửi';
+        }
+        row2.appendChild(statusBadge);
+
+        if (m.isDuplicateEmail) {
+          const dupTag = document.createElement('span');
+          dupTag.className = 'badge badge-dup';
+          dupTag.innerText = 'Trùng email';
+          row2.appendChild(dupTag);
+        }
+
+        div.appendChild(row1);
+        div.appendChild(row2);
+        container.appendChild(div);
+      });
+
+      updateCount();
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    // --- ĐIỂM 3: XEM ĐỢT LÊN LỊCH ---
+    function loadBatches() {
+      const box = document.getElementById('batchList');
+      box.innerHTML = '⏳ Đang tải...';
+      google.script.run
+        .withSuccessHandler(data => renderBatches(data.batches || []))
+        .withFailureHandler(e => { box.innerHTML = '❌ ' + (e.message || 'Lỗi'); })
+        .getScheduledBatches();
+    }
+
+    function renderBatches(batches) {
+      const box = document.getElementById('batchList');
+      box.innerHTML = '';
+      if (batches.length === 0) {
+        box.innerHTML = '<div class="batch-empty">Chưa có đợt nào được lên lịch.</div>';
+        return;
+      }
+      batches.forEach((b, idx) => {
+        const card = document.createElement('div');
+        card.className = 'batch-card';
+
+        const timeStr = b.scheduledTime ? new Date(b.scheduledTime).toLocaleString('vi-VN') : 'Không rõ';
+        const head = document.createElement('div');
+        head.className = 'batch-head';
+        head.innerHTML = `<span class="batch-title" title="${escapeHtml(b.subject)}">${escapeHtml(b.subject)}</span>` +
+          `<span class="batch-meta">${b.recipients.length} người · ${timeStr}</span>`;
+        card.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'batch-body';
+        b.recipients.forEach(r => {
+          const rrow = document.createElement('div');
+          rrow.className = 'batch-recip';
+          const isDone = r.sent;
+          rrow.innerHTML = `<span class="em">${escapeHtml(r.email)}</span>` +
+            `<span class="st ${isDone ? 'st-done' : 'st-pending'}">${isDone ? 'Đã gửi' : 'Chưa gửi'}</span>`;
+          body.appendChild(rrow);
+        });
+        card.appendChild(body);
+
+        head.addEventListener('click', () => body.classList.toggle('open'));
+        box.appendChild(card);
+      });
+    }
+    // Điểm 6: Reload phải làm mới cả members + biến cá nhân hóa, rồi mới tải drafts
+    function refreshAll() {
+      google.script.run
+        .withSuccessHandler(data => {
+          members = Array.isArray(data.members) ? data.members : [];
+          availableVars = Array.isArray(data.variables) ? data.variables : [];
+          emailColumn = data.emailColumn || emailColumn;
+          allColumns = Array.isArray(data.allColumns) ? data.allColumns : allColumns;
+          duplicates = Array.isArray(data.duplicates) ? data.duplicates : [];
+          renderVariablesHint();
+          renderMembers();
+          loadDrafts();
+        })
+        .withFailureHandler(() => loadDrafts())
+        .getInitialData();
+    }
+
+    function loadDrafts() {
+      const select = document.getElementById('draftSelect');
+      const status = document.getElementById('draftStatus');
+
+      select.innerHTML = '<option value="">⏳ Đang tải thư nháp...</option>';
+      select.disabled = true;
+      status.style.display = 'none';
+
+      google.script.run
+        .withSuccessHandler(handleDraftsResult)
+        .withFailureHandler(e => handleDraftsResult({
+          success: false,
+          errorType: 'UNKNOWN',
+          message: e.message || 'Lỗi mạng'
+        }))
+        .getDraftsList();
+    }
+
+    function handleDraftsResult(result) {
+      const select = document.getElementById('draftSelect');
+      const status = document.getElementById('draftStatus');
+      select.disabled = false;
+      select.innerHTML = '';
+
+      if (!result.success) {
+        status.style.display = 'block';
+        status.className = 'draft-msg ' +
+          (result.errorType === 'PERMISSION' ? 'error' :
+          result.errorType === 'QUOTA' ? 'warn' : 'error');
+        status.innerHTML = result.message;
+
+        if (result.errorType === 'PERMISSION') {
+          status.innerHTML += '<br><button type="button" onclick="retryOAuth()" style="margin-top:6px; padding:4px 10px; font-size:11px;">🔓 Cấp quyền lại</button>';
+        }
+
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '⚠️ Không tải được thư nháp';
+        select.appendChild(opt);
+        return;
+      }
+
+      if (result.message) {
+        status.style.display = 'block';
+        status.className = 'draft-msg info';
+        status.innerHTML = result.message;
+      } else {
+        status.style.display = 'none';
+      }
+
+      if (!result.drafts || result.drafts.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Không có thư nháp nào';
+        select.appendChild(opt);
+        return;
+      }
+
+      const total = (typeof result.totalCount === 'number' && result.totalCount > 0)
+        ? result.totalCount
+        : result.drafts.length;
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = `-- Chọn thư nháp (${total} cái) --`;
+      select.appendChild(placeholder);
+
+      result.drafts.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        // Điểm 5: luôn hiện tiêu đề (cắt nếu quá dài), kèm snippet ngắn
+        let title = d.subject || '(Không có tiêu đề)';
+        if (title.length > 60) title = title.substring(0, 60) + '…';
+        const displayText = d.snippet ? `${title} — ${d.snippet}` : title;
+        opt.textContent = displayText;
+        opt.title = d.subject || '';
+        select.appendChild(opt);
+      });
+    }
+
+    function retryOAuth() {
+      google.script.run
+        .withSuccessHandler(() => {
+          showToast('✅ Đã cấp quyền. Đang tải lại...', 'success');
+          loadDrafts();
+        })
+        .withFailureHandler(e => showToast('❌ Lỗi: ' + e.message, 'error'))
+        .triggerOAuth();
+    }
+
+    function updateCount() {
+      const count = document.querySelectorAll('.member-cb:checked').length;
+      document.getElementById('countBadge').textContent = `${count} người`;
+    }
+
+    // Điểm 2: lọc danh sách theo tên/email (giữ nguyên tick đã chọn)
+    function applyMemberFilter() {
+      const q = (document.getElementById('memberSearch').value || '').trim().toLowerCase();
+      document.querySelectorAll('#memberList .member-card').forEach(card => {
+        const name = (card.querySelector('.member-name') || {}).textContent || '';
+        const email = (card.querySelector('.member-email') || {}).textContent || '';
+        const match = !q || name.toLowerCase().includes(q) || email.toLowerCase().includes(q);
+        card.style.display = match ? '' : 'none';
+      });
+    }
+
+    const searchInput = document.getElementById('memberSearch');
+    if (searchInput) searchInput.addEventListener('input', applyMemberFilter);
+
+    document.getElementById('selectAll').addEventListener('change', function() {
+      document.querySelectorAll('.member-cb').forEach(cb => cb.checked = this.checked);
+      updateCount();
+    });
+
+    function toggleSchedule() {
+      const mode = document.querySelector('input[name=mode]:checked').value;
+      document.getElementById('scheduleBox').style.display = mode === 'schedule' ? 'block' : 'none';
+    }
+
+    function getPayload() {
+      const draftId = document.getElementById('draftSelect').value;
+      const selected = Array.from(document.querySelectorAll('.member-cb:checked'));
+      const mode = document.querySelector('input[name=mode]:checked').value;
+      const skipAlreadySent = document.getElementById('skipAlreadySent').checked;
+      let scheduledTime = null;
+
+      if (mode === 'schedule') {
+        scheduledTime = document.getElementById('scheduledTime').value;
+        if (!scheduledTime) {
+          showToast('Vui lòng chọn thời gian gửi', 'error');
+          return null;
+        }
+      }
+
+      return {
+        draftId: draftId,
+        recipients: selected.map(cb => ({ rowIndex: parseInt(cb.value), email: cb.dataset.email })),
+        sendNow: mode === 'now',
+        scheduledTime: scheduledTime,
+        skipAlreadySent: skipAlreadySent
+      };
+    }
+
+    /**
+     * Kiểm tra draft (nội dung rỗng / biến sai tên cột) và số người đã gửi trước đó,
+     * hiện modal xác nhận nếu có vấn đề. Trả về true nếu người dùng đồng ý tiếp tục.
+     */
+    function runPreflightChecks(payload) {
+      return new Promise(resolve => {
+        google.script.run
+          .withSuccessHandler(async (check) => {
+            const issues = [];
+            if (check.subjectEmpty) issues.push('• Tiêu đề email đang trống.');
+            if (check.bodyEmpty) issues.push('• Nội dung email đang trống.');
+            if (check.invalidVars && check.invalidVars.length > 0) {
+              issues.push(`• Các biến sau không khớp tên cột nào trong sheet: ${check.invalidVars.map(v => `{{${v}}}`).join(', ')} (sẽ giữ nguyên dạng {{...}} khi gửi).`);
+            }
+
+            const alreadySentCount = payload.recipients.filter(r => {
+              const cb = document.querySelector(`.member-cb[value="${r.rowIndex}"]`);
+              return cb && cb.dataset.alreadySent === '1';
+            }).length;
+            if (alreadySentCount > 0 && !payload.skipAlreadySent) {
+              issues.push(`• ${alreadySentCount} người trong danh sách đã có trạng thái "Đã gửi" — họ sẽ được gửi lại.`);
+            }
+
+            // Điểm 2: cảnh báo email trùng (vẫn gửi nếu user tiếp tục)
+            const selectedDupCount = payload.recipients.filter(r => {
+              const cb = document.querySelector(`.member-cb[value="${r.rowIndex}"]`);
+              return cb && cb.closest('.member-card') && cb.closest('.member-card').classList.contains('dup-email');
+            }).length;
+            if (selectedDupCount > 0) {
+              issues.push(`• ${selectedDupCount} người được chọn có email BỊ TRÙNG với người khác trong danh sách — vẫn sẽ gửi các dòng trùng này.`);
+            }
+
+            if (issues.length === 0) {
+              resolve(true);
+              return;
+            }
+
+            const proceed = await showConfirmModal(
+              '⚠️ Kiểm tra trước khi gửi',
+              '<ul>' + issues.map(i => `<li>${i}</li>`).join('') + '</ul><p>Bạn có muốn tiếp tục gửi không?</p>',
+              'Vẫn gửi'
+            );
+            resolve(proceed);
+          })
+          .withFailureHandler(e => {
+            showToast('Không kiểm tra được thư nháp: ' + e.message, 'error');
+            resolve(false);
+          })
+          .validateDraftBeforeSend(payload.draftId);
+      });
+    }
+
+    async function submitForm() {
+      const payload = getPayload();
+      if (!payload) return;
+      if (!payload.draftId) { showToast('Vui lòng chọn thư nháp', 'error'); return; }
+      if (payload.recipients.length === 0) { showToast('Vui lòng chọn ít nhất 1 người nhận', 'error'); return; }
+
+      lockButtons(true);
+      const ok = await runPreflightChecks(payload);
+      if (!ok) { lockButtons(false); return; }
+
+      google.script.run.withSuccessHandler(r => onSuccess(r, true)).withFailureHandler(onError).handleSendEmail(payload);
+    }
+
+    async function sendTest() {
+      const payload = getPayload();
+      if (!payload) return;
+      if (!payload.draftId) { showToast('Vui lòng chọn thư nháp', 'error'); return; }
+      if (payload.recipients.length === 0) { showToast('Chọn ít nhất 1 người để làm mẫu test', 'error'); return; }
+
+      lockButtons(true);
+      google.script.run.withSuccessHandler(r => onSuccess(r, false)).withFailureHandler(onError).sendTestEmail(payload);
+    }
+
+    function onSuccess(result, isTest) {
+      const msg = document.getElementById('statusMsg');
+      msg.style.display = 'block';
+      if (result.error) {
+        msg.className = 'status-msg status-error';
+        msg.innerText = result.message;
+        showToast('Có lỗi khi gửi email', 'error');
+      } else {
+        msg.className = 'status-msg status-success';
+        msg.innerText = result.message;
+        showToast('Hoàn tất', 'success');
+        // Điểm 1: test email KHÔNG re-render list (giữ nguyên tick người dùng).
+        // Chỉ re-render sau khi gửi thật (để cập nhật cột Status).
+        if (!isTest) {
+          google.script.run.withSuccessHandler(data => {
+            members = data.members || [];
+            renderMembers();
+          }).getInitialData();
+        }
+      }
+      lockButtons(false);
+    }
+
+    function onError(error) {
+      const msg = document.getElementById('statusMsg');
+      msg.style.display = 'block';
+      msg.className = 'status-msg status-error';
+      msg.innerText = '❌ ' + (error.message || 'Lỗi không xác định');
+      showToast('Có lỗi xảy ra', 'error');
+      lockButtons(false);
+    }
+
+    function lockButtons(locked) {
+      document.getElementById('sendBtn').disabled = locked;
+      document.getElementById('testBtn').disabled = locked;
+      document.getElementById('sendBtn').innerHTML = locked ? '<span class="spinner"></span>Đang xử lý...' : '🚀 Gửi Email';
+      document.getElementById('testBtn').innerHTML = locked ? 'Đang gửi...' : '🧪 Gửi test';
+    }
+  </script>
+</body>
+</html>
+
