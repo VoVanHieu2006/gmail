@@ -483,18 +483,35 @@ function parseTemplateDynamic(templateStr, memberData) {
   let result = templateStr;
   const data = memberData._data || {};
 
-  // Thay thế {{Tên Cột}} bằng giá trị thực tế
+  // [FIX TC-30] Thay thế {{Tên Cột}} bằng giá trị thực tế (escape HTML mặc định)
+  // Dùng {{!Tên Cột}} để giữ raw HTML (không escape)
   Object.keys(data).forEach(colName => {
     if (SYSTEM_COLUMNS.includes(colName)) return;
 
+    // {{!Tên Cột}} — raw HTML, không escape (xử lý trước để không bị trùng với {{Tên Cột}})
+    const rawPlaceholder = `{{!${colName}}}`;
+    const rawEscaped = rawPlaceholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    result = result.replace(new RegExp(rawEscaped, 'g'), data[colName] || '');
+
+    // {{Tên Cột}} — escape HTML để chống injection
     const placeholder = `{{${colName}}}`;
     // Escape regex special chars trong tên cột
     const escaped = placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(escaped, 'g');
-    result = result.replace(regex, data[colName] || '');
+    result = result.replace(regex, escapeHtmlForEmail(data[colName] || ''));
   });
 
   return result;
+}
+
+// [FIX TC-30] Escape HTML cho giá trị biến khi chèn vào email
+function escapeHtmlForEmail(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -502,8 +519,9 @@ function parseTemplateDynamic(templateStr, memberData) {
  */
 function extractPlaceholders(str) {
   if (!str) return [];
-  const matches = str.match(/\{\{\s*[^{}]+?\s*\}\}/g) || [];
-  return matches.map(m => m.replace(/[{}]/g, '').trim());
+  // [FIX TC-30] Hỗ trợ cú pháp {{!Tên cột}} — bỏ dấu ! khi kiểm tra tính hợp lệ
+  const matches = str.match(/\{\{\s*!?[^{}]+?\s*\}\}/g) || [];
+  return matches.map(m => m.replace(/[{}]/g, '').trim().replace(/^!\s*/, ''));
 }
 
 /**
@@ -764,33 +782,95 @@ function schedule(recipients, draftContent, scheduledTimeStr, warningMessage) {
 }
 
 function processDueEmails() {
-  const queueSheet = getOrCreateQueueSheet();
-  const data = queueSheet.getDataRange().getValues();
-  const sheet = getActiveMemberSheet();
-  const colMap = buildColumnMap(sheet);
-  const now = new Date();
+  // [FIX TC-24] LockService: chống race condition khi 2 trigger chạy cùng lúc
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    // Trigger khác đang chạy → tạo trigger bù sau 2 phút
+    ScriptApp.newTrigger('processDueEmails')
+      .timeBased().after(2 * 60 * 1000).create();
+    return;
+  }
 
-  // Quota có thể đã đổi (reset theo ngày) kể từ lúc lên lịch — kiểm tra lại tại thời điểm gửi thật.
-  let quotaLeft = MailApp.getRemainingDailyQuota();
+  try {
+    const queueSheet = getOrCreateQueueSheet();
+    const data = queueSheet.getDataRange().getValues();
+    const sheet = getActiveMemberSheet();
+    const colMap = buildColumnMap(sheet);
+    const now = new Date();
+    const startTime = Date.now(); // [FIX TC-31]
 
-  for (let i = 1; i < data.length; i++) {
-    const [id, email, rowIndex, subject, plainBody, htmlBody, schedDate, status, triggerId] = data[i];
-    if (status === SENT_STATUS || new Date(schedDate) > now) continue;
+    // Quota có thể đã đổi (reset theo ngày) kể từ lúc lên lịch — kiểm tra lại tại thời điểm gửi thật.
+    let quotaLeft = MailApp.getRemainingDailyQuota();
+    let stoppedEarly = false; // [FIX TC-31]
 
-    if (quotaLeft <= 0) {
-      queueSheet.getRange(i + 1, 8).setValue('Lỗi - Vượt quota, thử lại sau');
-      continue;
+    for (let i = 1; i < data.length; i++) {
+      const [id, email, rowIndex, subject, plainBody, htmlBody, schedDate, status, triggerId] = data[i];
+      if (status === SENT_STATUS || new Date(schedDate) > now) continue;
+
+      // [FIX TC-31] Timeout protection: nếu sắp hết 6 phút, dừng và tạo trigger tiếp
+      if (Date.now() - startTime > MAX_RUNTIME_MS) {
+        stoppedEarly = true;
+        break;
+      }
+
+      if (quotaLeft <= 0) {
+        queueSheet.getRange(i + 1, 8).setValue('Lỗi - Vượt quota, thử lại sau');
+        continue;
+      }
+
+      try {
+        GmailApp.sendEmail(email, subject, plainBody, { htmlBody: htmlBody });
+        updateMemberStatus(sheet, colMap, rowIndex, SENT_STATUS);
+        queueSheet.getRange(i + 1, 8).setValue(SENT_STATUS);
+        quotaLeft--;
+      } catch (e) {
+        updateMemberStatus(sheet, colMap, rowIndex, 'Lỗi - ' + e.message);
+        queueSheet.getRange(i + 1, 8).setValue('Lỗi - ' + e.message);
+      }
     }
 
-    try {
-      GmailApp.sendEmail(email, subject, plainBody, { htmlBody: htmlBody });
-      updateMemberStatus(sheet, colMap, rowIndex, SENT_STATUS);
-      queueSheet.getRange(i + 1, 8).setValue(SENT_STATUS);
-      quotaLeft--;
-    } catch (e) {
-      updateMemberStatus(sheet, colMap, rowIndex, 'Lỗi - ' + e.message);
-      queueSheet.getRange(i + 1, 8).setValue('Lỗi - ' + e.message);
+    // [FIX TC-31] Nếu dừng sớm do timeout, tạo trigger tiếp sau 1 phút
+    if (stoppedEarly) {
+      ScriptApp.newTrigger('processDueEmails')
+        .timeBased().after(60 * 1000).create();
+    } else {
+      // [FIX TC-32] Xóa trigger đã hoàn thành (chỉ khi không còn email due chưa gửi)
+      cleanupCompletedTriggers();
     }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// [FIX TC-32] Xóa trigger processDueEmails đã hoàn thành
+// Giữ lại trigger cho các đợt lên lịch trong tương lai, xóa trigger cũ đã chạy xong
+function cleanupCompletedTriggers() {
+  try {
+    const queueSheet = getOrCreateQueueSheet();
+    const data = queueSheet.getDataRange().getValues();
+    const now = new Date();
+
+    // Thu thập triggerId vẫn còn cần (đợt chưa gửi + lên lịch trong tương lai)
+    const activeTriggerIds = new Set();
+    for (let i = 1; i < data.length; i++) {
+      const schedDate = data[i][6];
+      const status = data[i][7];
+      const triggerId = data[i][8];
+      if (triggerId && status !== SENT_STATUS && !String(status).startsWith('Lỗi') && new Date(schedDate) > now) {
+        activeTriggerIds.add(triggerId);
+      }
+    }
+
+    // Xóa trigger processDueEmails không còn cần
+    const triggers = ScriptApp.getProjectTriggers();
+    triggers.forEach(t => {
+      if (t.getHandlerFunction() !== 'processDueEmails') return;
+      if (!activeTriggerIds.has(t.getUniqueId())) {
+        ScriptApp.deleteTrigger(t);
+      }
+    });
+  } catch (e) {
+    Logger.log('cleanupCompletedTriggers error: ' + e.message);
   }
 }
 
@@ -877,5 +957,11 @@ function setEmailColumn(colName) {
   if (!colName) { setEmailColumnOverride(''); return { success: true, cleared: true }; }
   setEmailColumnOverride(colName);
   return { success: true, colName: colName };
+}
+
+// [FIX TC-14] Reset cột email đã chọn, quay về auto-detect
+function resetEmailColumn() {
+  setEmailColumnOverride('');
+  return { success: true, cleared: true };
 }
 
